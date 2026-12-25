@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/hasirciogluhq/xl-retry/compare/v0.1.0...v0.1.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep the sources in src/ ([#3](https://github.com/hasirciogluhq/xl-retry/issues/3)) ([955713f](https://github.com/hasirciogluhq/xl-retry/commit/955713fd889b93c8350f4a0a387026d366405053))
+
 ## 0.1.0 (2026-12-25)
 
 
