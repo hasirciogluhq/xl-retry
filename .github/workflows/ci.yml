@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: toolchain
-        uses: hasirciogluhq/xlang/.github/actions/toolchain@development
+        uses: hasirciogluhq/xlang/.github/actions/toolchain@main
       - name: test/run.sh
         env:
           STD: ${{ steps.toolchain.outputs.std }}
