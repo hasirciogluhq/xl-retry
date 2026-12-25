@@ -1,6 +1,6 @@
 // The examples of README.md; test/demo.out holds what this prints.
 from "std" import println, Result, String
-from "../index" import defaultOptions, Backoff, Jitter, Retry, retry, retryIf, RetryOptions
+from "../src/index" import defaultOptions, Backoff, Jitter, Retry, retry, retryIf, RetryOptions
 
 /// Works from the third call on.
 fn fetch(calls: *i32) -> Result<String, String> {

@@ -1,6 +1,6 @@
 // Unit tests: the waits, the loop and the functions around it.
 from "std" import Option, Result, String, Suite, T, suiteInit, test, suiteRun, expectEq, expectTrue, expectFalse, sysClockNanos
-from "../index" import Jitter, RetryOptions, defaultOptions, Backoff, Retry, retry, retryIf, sleepMs
+from "../src/index" import Jitter, RetryOptions, defaultOptions, Backoff, Retry, retry, retryIf, sleepMs
 
 fn plain(attempts: u32) -> RetryOptions {
     local o = defaultOptions()

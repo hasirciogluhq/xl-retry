@@ -1,5 +1,6 @@
 [package]
 name = "xl-retry"
 description = "Retries with exponential backoff"
+root = "src"
 
 [dependencies]
