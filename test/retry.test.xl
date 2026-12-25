@@ -1,0 +1,110 @@
+// Unit tests: the waits, the loop and the functions around it.
+from "std" import Option, Result, String, Suite, T, suiteInit, test, suiteRun, expectEq, expectTrue, expectFalse, sysClockNanos
+from "../index" import Jitter, RetryOptions, defaultOptions, Backoff, Retry, retry, retryIf, sleepMs
+
+fn plain(attempts: u32) -> RetryOptions {
+    local o = defaultOptions()
+    o.attempts = attempts
+    o.jitter = Jitter.None
+    return o
+}
+
+/// Options that retry without waiting.
+fn quick(attempts: u32) -> RetryOptions {
+    local o = plain(attempts)
+    o.baseMs = 0
+    return o
+}
+
+fn growing(t: *T) {
+    local o = plain(6)
+    o.maxMs = 1000
+    local b = Backoff(o)
+    for want in [200, 400, 800, 1000, 1000] { expectEq(t, b.next().unwrapOr(-1), *want) }
+    expectTrue(t, b.next().isNone())
+    b.reset()
+    expectEq(t, b.next().unwrapOr(-1), 200)
+}
+
+fn endless(t: *T) {
+    local b = Backoff(plain(0))
+    for i in 0..5000 { b.next() }
+    expectEq(t, b.next().unwrapOr(-1), 30000)
+    local once = Backoff(plain(1))
+    expectTrue(t, once.next().isNone())
+}
+
+fn spreading(t: *T) {
+    local o = plain(0)
+    o.factor = 1.0
+    o.jitter = Jitter.Equal
+    local equal = Backoff(o, 1)
+    o.jitter = Jitter.Full
+    local full = Backoff(o, 1)
+    local least: i64 = 200
+    for i in 0..1000 {
+        local a = equal.next().unwrap()
+        local b = full.next().unwrap()
+        expectTrue(t, a >= 100 && a <= 200)
+        expectTrue(t, b >= 0 && b <= 200)
+        if b < least { least = b }
+    }
+    expectTrue(t, least < 20)
+    local again = Backoff(o, 7)
+    local same = Backoff(o, 7)
+    for i in 0..10 { expectEq(t, again.next().unwrap(), same.next().unwrap()) }
+}
+
+fn looping(t: *T) {
+    local tries = Retry(quick(3))
+    local count = 0
+    while tries.next() {
+        count++
+        expectEq(t, tries.attempt as i64, count)
+    }
+    expectEq(t, count, 3)
+    expectFalse(t, tries.next())
+}
+
+fn third(n: u32) -> Result<i32, String> {
+    if n < 3 { return Result.Err(String("not yet")) }
+    return Result.Ok(n as i32 * 10)
+}
+
+fn calling(t: *T) {
+    expectEq(t, retry(quick(5), third).unwrapOr(0), 30)
+    expectTrue(t, retry(quick(2), third).unwrapErr().equals("not yet"))
+    expectEq(t, retry(quick(5), |n: u32| third(n + 1)).unwrapOr(0), 30)
+}
+
+fn stopping(t: *T) {
+    local failure: fn(u32) -> Result<i32, u32> = |n: u32| -> Result<i32, u32> { return Result.Err(n) }
+    expectEqError(t, retryIf(quick(9), failure, |e: *u32| *e < 4), 4)
+    expectEqError(t, retryIf(quick(9), failure, |e: *u32| false), 1)
+    expectEqError(t, retryIf(quick(9), failure, |e: *u32| true), 9)
+}
+
+fn expectEqError(t: *T, got: Result<i32, u32>, want: i64) {
+    expectEq(t, got.unwrapErr() as i64, want)
+}
+
+fn sleeping(t: *T) {
+    local start = sysClockNanos()
+    sleepMs(20)
+    expectTrue(t, sysClockNanos() - start >= 20000000)
+    sleepMs(0)
+    sleepMs(-5)
+}
+
+@entry fn main() -> i32 {
+    local s = Suite { }
+    suiteInit(&s)
+    test(&s, "growing waits", growing)
+    test(&s, "no limit", endless)
+    test(&s, "jitter", spreading)
+    test(&s, "loop", looping)
+    test(&s, "retry", calling)
+    test(&s, "retryIf", stopping)
+    test(&s, "sleep", sleeping)
+    return suiteRun(&s)
+}
