@@ -1,0 +1,55 @@
+// Trying again until it works.
+from "std" import Option, Result
+from "backoff" import Backoff, RetryOptions
+from "sleep" import sleepMs
+
+/// The tries of a loop:
+///     local tries = Retry(defaultOptions())
+///     while tries.next() { ... leave the loop when it worked ... }
+export class Retry {
+    backoff: Backoff
+    attempt: u32            // the number of the current try, from 1; 0 before the first
+
+    fn init(self, options: RetryOptions) {
+        self.backoff = Backoff(options)
+        self.attempt = 0
+    }
+
+    /// Goes to the next try: at once for the first, after a wait for the others. False when there is none left.
+    fn next(self) -> bool {
+        if self.attempt > 0 {
+            switch self.backoff.next() {
+                case Option.Some(ms) { sleepMs(ms) }
+                case Option.None { return false }
+            }
+        }
+        if self.attempt < 0xffffffff { self.attempt++ }
+        return true
+    }
+}
+
+/// Calls `f` with the number of the try, from 1, until it gives Ok or the tries are used up. Gives the last result.
+export fn retry<T, E>(options: RetryOptions, f: fn(u32) -> Result<T, E>) -> Result<T, E> {
+    return retryIf(options, f, |e: *E| true)
+}
+
+/// `retry` that stops at an error for which `again` says false, such as one that would only come back.
+export fn retryIf<T, E>(options: RetryOptions, f: fn(u32) -> Result<T, E>, again: fn(*E) -> bool) -> Result<T, E> {
+    local backoff = Backoff(options)
+    local attempt: u32 = 1
+    while true {
+        local result = f(attempt)
+        local lent = &result            // `switch result` would take the value out of it
+        local more = false
+        switch *lent {
+            case Result.Ok(v) { }
+            case Result.Err(e) { more = again(&e) }
+        }
+        if !more { return result }
+        switch backoff.next() {
+            case Option.Some(ms) { sleepMs(ms) }
+            case Option.None { return result }
+        }
+        attempt++
+    }
+}

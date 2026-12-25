@@ -1,0 +1,18 @@
+// Stopping the calling thread for a while.
+from "std" import Vec, sysClockNanos
+from "std/sys/poll" import Poller
+
+const LONGEST: i64 = 3600000        // of one wait, which takes an i32
+
+/// Blocks the thread for at least `ms` milliseconds. std has no sleep, so this waits for a poller that watches nothing.
+export fn sleepMs(ms: i64) {
+    if ms <= 0 { return }
+    local poller = Poller()
+    local ready = Vec<usize>()
+    local end = sysClockNanos() + ms * 1000000
+    while true {
+        local left = (end - sysClockNanos() + 999999) / 1000000
+        if left <= 0 { return }
+        poller.wait(&ready, (left < LONGEST ? left : LONGEST) as i32)       // a signal may end it early
+    }
+}

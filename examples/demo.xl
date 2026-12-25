@@ -1,0 +1,41 @@
+// The examples of README.md; test/demo.out holds what this prints.
+from "std" import println, Result, String
+from "../index" import defaultOptions, Backoff, Jitter, Retry, retry, retryIf, RetryOptions
+
+/// Works from the third call on.
+fn fetch(calls: *i32) -> Result<String, String> {
+    *calls += 1
+    if *calls < 3 { return Result.Err(String("connection refused")) }
+    return Result.Ok(String("hello"))
+}
+
+fn fetchWithRetry(options: RetryOptions) -> Result<String, String> {
+    local calls = 0
+    local last = String()
+    local tries = Retry(options)
+    while tries.next() {
+        switch fetch(&calls) {
+            case Result.Ok(body) { return Result.Ok(body) }
+            case Result.Err(e) { last = e }
+        }
+    }
+    return Result.Err(last)
+}
+
+fn parse(attempt: u32) -> Result<u32, String> {
+    println("try {}", attempt)
+    return Result.Err(String(attempt < 2 ? "busy" : "bad request"))
+}
+
+@entry fn main() -> i32 {
+    local options = defaultOptions()
+    options.baseMs = 1
+    println("{}", &fetchWithRetry(options).unwrap())
+    println("{}", &retryIf(options, parse, |e: *String| e.equals("busy")).unwrapErr())
+
+    options.baseMs = 200
+    options.jitter = Jitter.None
+    local waits = Backoff(options)
+    for ms in waits { println("{} ms", ms) }
+    return 0
+}

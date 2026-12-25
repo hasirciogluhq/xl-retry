@@ -1,0 +1,66 @@
+// How long to wait between tries: exponential backoff with jitter, as in
+// https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
+from "std" import Option, Xoshiro256
+
+/// How the waits are spread, so that many clients that failed together do not come back together.
+export enum Jitter {
+    None            // the full wait each time
+    Equal           // between half of the wait and all of it
+    Full            // anything between nothing and the wait
+}
+
+/// Start from `defaultOptions()` and change what differs.
+export struct RetryOptions {
+    attempts: u32           // tries in all, the first one included; 0 for no limit
+    baseMs: i64             // the wait after the first try
+    factor: f64             // each wait is this many times the one before
+    maxMs: i64              // no wait is longer
+    jitter: Jitter
+}
+
+/// 5 tries, with waits of up to 200 ms, 400 ms, 800 ms and 1.6 s between them.
+export fn defaultOptions() -> RetryOptions {
+    return RetryOptions { attempts: 5, baseMs: 200, factor: 2.0, maxMs: 30000, jitter: Jitter.Full }
+}
+
+/// The waits between tries, in milliseconds. It never sleeps itself, so it fits an event loop or a fiber too.
+export class Backoff {
+    options: RetryOptions
+    waits: u32              // how many were given out
+    limit: f64              // the next wait before jitter
+    random: Xoshiro256
+
+    fn init(self, options: RetryOptions) {
+        self.options = options
+        self.random = Xoshiro256()
+        self.reset()
+    }
+
+    /// With a seed the jitter is the same in every run.
+    fn init(self, options: RetryOptions, seed: u64) {
+        self.options = options
+        self.random = Xoshiro256(seed)
+        self.reset()
+    }
+
+    /// Starts over, as after a try that went well.
+    fn reset(self) {
+        self.waits = 0
+        self.limit = self.options.baseMs as f64
+    }
+
+    /// How long to wait before the next try; None when all of them are used up.
+    fn next(self) -> Option<i64> {
+        if self.options.attempts > 0 && self.waits + 1 >= self.options.attempts { return Option.None }
+        if self.waits < 0xffffffff { self.waits++ }
+        local max = self.options.maxMs as f64
+        if self.limit > max { self.limit = max }            // also keeps it from growing without end
+        local wait = self.limit < 0.0 ? 0 as i64 : self.limit as i64
+        self.limit *= self.options.factor
+        switch self.options.jitter {
+            case Jitter.Full { return Option.Some(self.random.between(0, wait)) }
+            case Jitter.Equal { return Option.Some(self.random.between(wait / 2, wait)) }
+            default { return Option.Some(wait) }
+        }
+    }
+}
